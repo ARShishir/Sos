@@ -19,12 +19,10 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   final SupabaseClient _supabase = Supabase.instance.client;
-  bool _isSigningOut =
-      false; // সাইন আউট ট্র্যাকিং ফ্ল্যাগ (মেমোরি লিক প্রিভেনশন)
+  bool _isSigningOut = false;
 
   @override
   Widget build(BuildContext context) {
-    // কারেন্ট ইউজার সেশন চেক
     final currentUser = _supabase.auth.currentUser;
 
     if (currentUser == null || _isSigningOut) {
@@ -39,70 +37,55 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           IconButton(
             icon: const Icon(Icons.exit_to_app),
             onPressed: () async {
-              setState(() {
-                _isSigningOut =
-                    true; // স্ট্রিম লিসেনারকে আগে থেকেই ব্লক করে দেওয়া হলো
-              });
+              setState(() => _isSigningOut = true);
               try {
                 await ref.read(authControllerProvider.notifier).signOut();
-                if (context.mounted) {
-                  context.go('/login');
-                }
+                if (context.mounted) context.go('/login');
               } catch (e) {
-                setState(() {
-                  _isSigningOut = false;
-                });
+                setState(() => _isSigningOut = false);
                 print("Sign out error: $e");
               }
             },
           ),
         ],
       ),
-      // 🌍 ডিফেন্সিভ মেকানিজমসহ সুপাবেস লাইভ স্ট্রিম
       body: StreamBuilder<List<Map<String, dynamic>>>(
+        // ✅ FIX: Use the correct table name 'users' instead of 'profiles'
         stream: _supabase
-            .from(
-                'profiles') // আপনার ডাটাবেজ টেবিল অনুযায়ী নাম সঠিক আছে কি না নিশ্চিত হোন
+            .from('users')
             .stream(primaryKey: ['id']).eq('id', currentUser.id),
         builder: (context, snapshot) {
-          // ডেটা লোড হওয়ার মূহূর্তে
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
           }
 
-          // যদি ডেটাবেজ কুয়েরি বা কানেকশনে কোনো এরর আসে
           if (snapshot.hasError) {
-            print('Error rendering dashboard: ${snapshot.error}');
+            print('Error in HomeScreen Stream: ${snapshot.error}');
             return _buildErrorView(snapshot.error.toString());
           }
 
-          // যদি সেশন থাকে কিন্তু ডাটাবেজে এই ইউজারের কোনো রো এখনও তৈরি না হয়ে থাকে
           if (!snapshot.hasData || snapshot.data!.isEmpty) {
             return _buildNoProfileRowView(currentUser);
           }
 
           try {
-            // লাইভ রিয়েল-টাইম র-ডেটা রিসিভ করে মডেল এ কনভার্ট করা হচ্ছে
             final rawData = snapshot.data!.first;
             final user = UserModel.fromJson(rawData);
-
             return RefreshIndicator(
-              onRefresh: () async {
-                setState(() {}); // ম্যানুয়াল রিলোড মেকানিজম
-              },
+              onRefresh: () async => setState(() {}),
               child: _buildHomeContent(context, user),
             );
           } catch (e) {
-            print('JSON Parsing Error: $e');
+            print('JSON parsing error: $e');
             return _buildErrorView(
-                "Model parsing failed. Check your UserModel fields against DB columns.");
+                'Failed to parse user data. Check column names in UserModel.');
           }
         },
       ),
     );
   }
 
-  // 🛑 ডেটাবেজ বা কানেকশন এরর উইজেট
+  // ------------------- ERROR VIEWS -------------------
   Widget _buildErrorView(String errorDetails) {
     return Center(
       child: Padding(
@@ -113,12 +96,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             const Icon(Icons.cloud_off, size: 64, color: Colors.red),
             const SizedBox(height: 16),
             const Text(
-              'Error Loading Profile Statistics',
+              'Error Loading Profile',
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
             ),
             const SizedBox(height: 8),
             Text(
-              'Please ensure Supabase Realtime Replication is ON for the "profiles" table.\n\nDetails: $errorDetails',
+              'Details: $errorDetails',
               textAlign: TextAlign.center,
               style: const TextStyle(color: Colors.grey, fontSize: 13),
             ),
@@ -126,7 +109,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ElevatedButton.icon(
               onPressed: () => setState(() {}),
               icon: const Icon(Icons.refresh),
-              label: const Text('Retry Connection'),
+              label: const Text('Retry'),
             ),
           ],
         ),
@@ -134,7 +117,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  // 🆕 ডাটাবেজে রো তৈরি না থাকলে অটো-রিকভারি উইজেট
   Widget _buildNoProfileRowView(User currentUser) {
     return Center(
       child: Padding(
@@ -151,7 +133,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Authenticated as ${currentUser.email}, but no record exists in the "profiles" table with this User ID.',
+              'Authenticated as ${currentUser.email}, but no record exists in the "users" table with this User ID.',
               textAlign: TextAlign.center,
               style: const TextStyle(color: Colors.black54),
             ),
@@ -161,7 +143,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  // ⚠️ সেশন বা ইউজার না পাওয়ার এরর স্ক্রিন উইজেট
   Widget _buildSessionNotFoundError(BuildContext context) {
     return Scaffold(
       body: Center(
@@ -185,7 +166,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  // 🏗️ মেইন ড্যাশবোর্ড কন্টেন্ট UI বিল্ডার
+  // ------------------- MAIN CONTENT -------------------
   Widget _buildHomeContent(BuildContext context, UserModel user) {
     return SingleChildScrollView(
       physics: const AlwaysScrollableScrollPhysics(),

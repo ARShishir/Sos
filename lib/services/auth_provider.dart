@@ -1,3 +1,4 @@
+// lib/services/auth_provider.dart
 // ignore_for_file: avoid_print
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -36,12 +37,10 @@ final userProfileProvider = FutureProvider<UserModel?>((ref) async {
 
     return authStateAsync.when(
       data: (authState) async {
-        // Fix: Force a small pause if the session is restoring or missing on a cold start
         var sessionUser = authState.session?.user ??
             SupabaseService().client.auth.currentUser;
 
         if (sessionUser == null) {
-          // Fallback check to let browser storage hydrate local state
           await Future.delayed(const Duration(milliseconds: 300));
           sessionUser = SupabaseService().client.auth.currentUser;
         }
@@ -56,7 +55,6 @@ final userProfileProvider = FutureProvider<UserModel?>((ref) async {
         return await SupabaseService().getUserProfile(sessionUser.id);
       },
       loading: () async {
-        // Fallback to active current user memory during load buffers
         final runtimeUser = SupabaseService().client.auth.currentUser;
         if (runtimeUser != null) {
           return await SupabaseService().getUserProfile(runtimeUser.id);
@@ -96,13 +94,16 @@ class AuthController extends StateNotifier<AsyncValue<void>> {
     required String name,
   }) async {
     state = const AsyncValue.loading();
+    // In AuthController.signUp
     try {
       await _supabaseService.signUp(
           email: email, password: password, name: name);
       state = const AsyncValue.data(null);
       _invalidateProfilePipelines();
     } catch (e, st) {
+      print('❌ AuthController signUp error: $e');
       state = AsyncValue.error(e, st);
+      rethrow; // important
     }
   }
 
@@ -117,6 +118,7 @@ class AuthController extends StateNotifier<AsyncValue<void>> {
       _invalidateProfilePipelines();
     } catch (e, st) {
       state = AsyncValue.error(e, st);
+      rethrow;
     }
   }
 
@@ -128,6 +130,7 @@ class AuthController extends StateNotifier<AsyncValue<void>> {
       _invalidateProfilePipelines();
     } catch (e, st) {
       state = AsyncValue.error(e, st);
+      rethrow;
     }
   }
 

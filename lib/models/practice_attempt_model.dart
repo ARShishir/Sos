@@ -18,7 +18,6 @@ class PracticeAttemptModel {
   });
 
   factory PracticeAttemptModel.fromJson(Map<String, dynamic> json) {
-    // টাইমস্ট্যাম্প সঠিকভাবে ডার্ট DateTime-এ পার্স করার হেল্পার মেথড
     DateTime parseDateTime(dynamic value) {
       if (value == null) return DateTime.now();
       if (value is DateTime) return value;
@@ -27,28 +26,28 @@ class PracticeAttemptModel {
 
     return PracticeAttemptModel(
       id: json['id']?.toString() ?? '',
-      // PostgreSQL লোয়ারকেস কলাম নেম হ্যান্ডেলিং
-      userId: json['userid']?.toString() ?? json['userId']?.toString() ?? '',
-      questionId: json['questionid']?.toString() ??
+      // ✅ Use snake_case from database
+      userId: json['user_id']?.toString() ?? json['userId']?.toString() ?? '',
+      questionId: json['question_id']?.toString() ??
           json['questionId']?.toString() ??
           '',
-      userAnswer: json['useranswer']?.toString() ??
+      userAnswer: json['user_answer']?.toString() ??
           json['userAnswer']?.toString() ??
           '',
       isCorrect:
-          json['iscorrect'] as bool? ?? json['isCorrect'] as bool? ?? false,
-      xpGained: json['xpgained'] as int? ?? json['xpGained'] as int? ?? 0,
-      attemptedAt: parseDateTime(json['attemptedat'] ?? json['attemptedAt']),
+          json['is_correct'] as bool? ?? json['isCorrect'] as bool? ?? false,
+      xpGained: json['xp_gained'] as int? ?? json['xpGained'] as int? ?? 0,
+      attemptedAt: parseDateTime(json['attempted_at'] ?? json['attemptedAt']),
     );
   }
 
   Map<String, dynamic> toJson() => {
         'id': id,
-        'userid': userId,
-        'questionid': questionId,
-        'userandwer': userAnswer,
-        'iscorrect': isCorrect,
-        'xpgained': xpGained,
-        'attemptedat': attemptedAt.toIso8601String(),
+        'user_id': userId, // ✅ snake_case for database
+        'question_id': questionId, // ✅ snake_case for database
+        'user_answer': userAnswer, // ✅ snake_case for database
+        'is_correct': isCorrect, // ✅ snake_case for database
+        'xp_gained': xpGained, // ✅ snake_case for database
+        'attempted_at': attemptedAt.toIso8601String(), // ✅ snake_case
       };
 }

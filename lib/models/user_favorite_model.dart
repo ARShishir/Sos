@@ -12,18 +12,27 @@ class UserFavoriteModel {
   });
 
   factory UserFavoriteModel.fromJson(Map<String, dynamic> json) {
+    DateTime parseDateTime(dynamic value) {
+      if (value == null) return DateTime.now();
+      if (value is DateTime) return value;
+      return DateTime.tryParse(value.toString()) ?? DateTime.now();
+    }
+
     return UserFavoriteModel(
-      id: json['id'] as String,
-      userId: json['userId'] as String,
-      vocabularyId: json['vocabularyId'] as String,
-      createdAt: DateTime.parse(json['createdAt'] as String? ?? DateTime.now().toIso8601String()),
+      id: json['id']?.toString() ?? '',
+      // ✅ Use snake_case from database
+      userId: json['user_id']?.toString() ?? json['userId']?.toString() ?? '',
+      vocabularyId: json['vocabulary_id']?.toString() ??
+          json['vocabularyId']?.toString() ??
+          '',
+      createdAt: parseDateTime(json['created_at'] ?? json['createdAt']),
     );
   }
 
   Map<String, dynamic> toJson() => {
-    'id': id,
-    'userId': userId,
-    'vocabularyId': vocabularyId,
-    'createdAt': createdAt.toIso8601String(),
-  };
+        'id': id,
+        'user_id': userId, // ✅ snake_case for database
+        'vocabulary_id': vocabularyId, // ✅ snake_case for database
+        'created_at': createdAt.toIso8601String(), // ✅ snake_case
+      };
 }

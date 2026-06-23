@@ -14,7 +14,7 @@ class DailyStreakModel {
   });
 
   factory DailyStreakModel.fromJson(Map<String, dynamic> json) {
-    // টাইমস্ট্যাম্প পার্স করার জন্য নিরাপদ মেথড
+    // Safe timestamp parser
     DateTime parseDateTime(dynamic value) {
       if (value == null) return DateTime.now();
       if (value is DateTime) return value;
@@ -22,22 +22,23 @@ class DailyStreakModel {
     }
 
     return DailyStreakModel(
-      // আপনার SQL স্কিমার কলাম নেম ও সুপাবেস থেকে ফেচ হওয়া ডাটার সাথে ম্যাপিং
       id: json['id']?.toString() ?? '',
-      userId: json['userid']?.toString() ?? json['userId']?.toString() ?? '',
+      // ✅ Use snake_case from database
+      userId: json['user_id']?.toString() ?? json['userId']?.toString() ?? '',
       streakCount:
-          json['streakcount'] as int? ?? json['streakCount'] as int? ?? 0,
+          json['streak_count'] as int? ?? json['streakCount'] as int? ?? 0,
       lastPracticeDate:
-          parseDateTime(json['lastpracticedate'] ?? json['lastPracticeDate']),
-      createdAt: parseDateTime(json['createdat'] ?? json['createdAt']),
+          parseDateTime(json['last_practice_date'] ?? json['lastPracticeDate']),
+      createdAt: parseDateTime(json['created_at'] ?? json['createdAt']),
     );
   }
 
   Map<String, dynamic> toJson() => {
         'id': id,
-        'userid': userId,
-        'streakcount': streakCount,
-        'lastpracticedate': lastPracticeDate.toIso8601String(),
-        'createdat': createdAt.toIso8601String(),
+        'user_id': userId, // ✅ snake_case for database
+        'streak_count': streakCount, // ✅ snake_case for database
+        'last_practice_date':
+            lastPracticeDate.toIso8601String(), // ✅ snake_case
+        'created_at': createdAt.toIso8601String(), // ✅ snake_case
       };
 }

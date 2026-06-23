@@ -1,4 +1,4 @@
-// lib/presentation/auth/signup_screen.dart
+// lib/features/auth/signup_screen.dart
 // ignore_for_file: use_super_parameters, prefer_const_constructors
 
 import 'package:flutter/material.dart';
@@ -21,6 +21,9 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
   late final TextEditingController _passwordController;
   late final TextEditingController _confirmPasswordController;
 
+  bool _isLoading = false;
+  String _debugError = '';
+
   @override
   void initState() {
     super.initState();
@@ -39,81 +42,89 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
     super.dispose();
   }
 
-  void _handleSignup() async {
+  Future<void> _handleSignup() async {
     final name = _nameController.text.trim();
-    final email = _emailController.text.trim();
+    final email = _emailController.text.trim().toLowerCase();
     final password = _passwordController.text;
-    final confirmPassword = _confirmPasswordController.text;
+    final confirm = _confirmPasswordController.text;
 
-    if (name.isEmpty ||
-        email.isEmpty ||
-        password.isEmpty ||
-        confirmPassword.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please fill in all fields')),
-      );
+    setState(() => _debugError = '');
+
+    if (name.isEmpty || email.isEmpty || password.isEmpty || confirm.isEmpty) {
+      setState(() => _debugError = 'All fields are required.');
       return;
     }
-
-    if (password != confirmPassword) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Passwords do not match')),
-      );
+    if (password != confirm) {
+      setState(() => _debugError = 'Passwords do not match.');
       return;
     }
-
     if (password.length < 6) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Password must be at least 6 characters')),
-      );
+      setState(() => _debugError = 'Password must be at least 6 characters.');
+      return;
+    }
+    if (!email.contains('@') || !email.contains('.')) {
+      setState(() => _debugError = 'Please enter a valid email address.');
       return;
     }
 
-    await ref.read(authControllerProvider.notifier).signUp(
-          email: email,
-          password: password,
-          name: name,
-        );
+    setState(() {
+      _isLoading = true;
+      _debugError = '';
+    });
 
-    final state = ref.read(authControllerProvider);
-    if (mounted) {
-      if (state.hasError) {
-        String errorMsg = 'Signup failed';
-        if (state.error.toString().contains('already registered')) {
-          errorMsg = 'Email already registered';
-        }
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(errorMsg)));
-      } else {
+    try {
+      await ref.read(authControllerProvider.notifier).signUp(
+            email: email,
+            password: password,
+            name: name,
+          );
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Account created successfully!')),
+          const SnackBar(content: Text('Account created! Please login.')),
         );
-        // Clean routing transition to prevent pipeline deadlocks
         context.go('/login');
+      }
+    } catch (e) {
+      print('🔴 SignUp catch error: $e');
+      String friendlyMessage = 'Signup failed. Please try again.';
+      final errorStr = e.toString().toLowerCase();
+
+      if (errorStr.contains('429') || errorStr.contains('rate limit')) {
+        friendlyMessage =
+            'Too many sign-up attempts with this email.\nPlease wait a few minutes and try again, or use a different email.';
+      } else if (errorStr.contains('already registered')) {
+        friendlyMessage = 'This email is already registered. Please login.';
+      } else if (errorStr.contains('invalid')) {
+        friendlyMessage = 'Please enter a valid email address.';
+      } else if (errorStr.contains('network')) {
+        friendlyMessage = 'Network error. Check your internet connection.';
+      }
+
+      setState(() {
+        _debugError = friendlyMessage;
+        _isLoading = false;
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final authState = ref.watch(authControllerProvider);
-    final isLoading = authState is AsyncLoading;
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Create Account'),
         elevation: 0,
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppConstants.spacing24),
+        padding: const EdgeInsets.all(24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              '👤',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 64),
-            ),
+            const Text('👤',
+                textAlign: TextAlign.center, style: TextStyle(fontSize: 64)),
             const SizedBox(height: 32),
             CustomTextField(
               label: 'Full Name',
@@ -122,7 +133,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
               keyboardType: TextInputType.name,
               prefixIcon: Icons.person,
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
             CustomTextField(
               label: 'Email',
               hintText: 'Enter your email',
@@ -130,31 +141,46 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
               keyboardType: TextInputType.emailAddress,
               prefixIcon: Icons.email,
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
             CustomTextField(
               label: 'Password',
-              hintText: 'Enter your password (min 6 characters)',
+              hintText: 'Min 6 characters',
               controller: _passwordController,
               obscureText: true,
               prefixIcon: Icons.lock,
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
             CustomTextField(
               label: 'Confirm Password',
-              hintText: 'Confirm your password',
+              hintText: 'Re-enter password',
               controller: _confirmPasswordController,
               obscureText: true,
               prefixIcon: Icons.lock,
             ),
-            const SizedBox(height: 32),
+            const SizedBox(height: 24),
             RoundedButton(
-              label: isLoading ? 'Creating Account...' : 'Sign Up',
-              onPressed: isLoading ? null : _handleSignup,
+              label: _isLoading ? 'Creating...' : 'Sign Up',
+              onPressed: _isLoading ? null : _handleSignup,
             ),
+            const SizedBox(height: 16),
+            if (_debugError.isNotEmpty)
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.red.shade50,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.red.shade200),
+                ),
+                child: Text(
+                  _debugError,
+                  style: TextStyle(color: Colors.red.shade700, fontSize: 13),
+                  textAlign: TextAlign.center,
+                ),
+              ),
             const SizedBox(height: 16),
             Center(
               child: GestureDetector(
-                onTap: isLoading ? null : () => context.go('/login'),
+                onTap: () => context.go('/login'),
                 child: RichText(
                   text: TextSpan(
                     text: 'Already have an account? ',
@@ -163,7 +189,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                       TextSpan(
                         text: 'Login',
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: const Color(0xFF0D47A1),
+                              color: Theme.of(context).colorScheme.primary,
                               fontWeight: FontWeight.bold,
                             ),
                       ),

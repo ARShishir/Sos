@@ -1,58 +1,51 @@
 class PracticeQuestion {
   final String id;
   final String type;
-  final String questionText;
+  final String question;
   final List<String> options;
   final String correctAnswer;
-  final String explanation;
-  final String level;
-  final String vocabularyId;
+  final String? explanation;
+  final String? level;
+  final String? vocabularyId;
 
   PracticeQuestion({
     required this.id,
     required this.type,
-    required this.questionText,
+    required this.question,
     required this.options,
     required this.correctAnswer,
-    required this.explanation,
-    required this.level,
-    required this.vocabularyId,
+    this.explanation,
+    this.level,
+    this.vocabularyId,
   });
 
   factory PracticeQuestion.fromJson(Map<String, dynamic> json) {
     return PracticeQuestion(
       id: json['id']?.toString() ?? '',
-      type: json['type']?.toString() ?? 'fillBlank',
-      // SQL-এ কলামের নাম 'question'
-      questionText: json['question']?.toString() ?? 'No Question Available',
-      // TEXT[] Array ডেটাকে নিরাপদভাবে List<String>-এ রূপান্তর
+      type: json['type']?.toString() ?? '',
+      question: json['question']?.toString() ?? '',
       options: (json['options'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
           [],
-      // PostgreSQL-এর lowercase কলাম নেম "correctanswer" হ্যান্ডেলিং
-      correctAnswer: json['correctanswer']?.toString() ??
+      correctAnswer: json['correct_answer']?.toString() ??
           json['correctAnswer']?.toString() ??
-          json['correct_answer']?.toString() ??
           '',
-      explanation: json['explanation']?.toString() ?? '',
-      level: json['level']?.toString() ?? 'Beginner',
-      // PostgreSQL-এর lowercase কলাম নেম "vocabularyid" হ্যান্ডেলিং
-      vocabularyId: json['vocabularyid']?.toString() ??
-          json['vocabularyId']?.toString() ??
-          json['vocabulary_id']?.toString() ??
-          '',
+      explanation: json['explanation']?.toString(),
+      level: json['level']?.toString(),
+      vocabularyId:
+          json['vocabulary_id']?.toString() ?? json['vocabularyId']?.toString(),
     );
   }
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'type': type,
-        'question': questionText,
+        'question': question,
         'options': options,
-        'correctanswer': correctAnswer,
+        'correct_answer': correctAnswer, // ✅ snake_case
         'explanation': explanation,
         'level': level,
-        'vocabularyid': vocabularyId,
+        'vocabulary_id': vocabularyId, // ✅ snake_case
       };
 }

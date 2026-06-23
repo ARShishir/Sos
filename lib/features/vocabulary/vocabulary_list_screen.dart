@@ -13,7 +13,8 @@ class VocabularyListScreen extends ConsumerStatefulWidget {
   const VocabularyListScreen({Key? key}) : super(key: key);
 
   @override
-  ConsumerState<VocabularyListScreen> createState() => _VocabularyListScreenState();
+  ConsumerState<VocabularyListScreen> createState() =>
+      _VocabularyListScreenState();
 }
 
 class _VocabularyListScreenState extends ConsumerState<VocabularyListScreen> {
@@ -34,7 +35,8 @@ class _VocabularyListScreenState extends ConsumerState<VocabularyListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final vocab = ref.watch(vocabularyProvider(_selectedFilter == 'All' ? null : _selectedFilter));
+    final vocabAsync = ref.watch(
+        vocabularyProvider(_selectedFilter == 'All' ? null : _selectedFilter));
 
     return Scaffold(
       appBar: AppBar(
@@ -54,27 +56,34 @@ class _VocabularyListScreenState extends ConsumerState<VocabularyListScreen> {
                 hintText: 'Search words...',
                 prefixIcon: const Icon(Icons.search),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppConstants.radiusMedium),
+                  borderRadius:
+                      BorderRadius.circular(AppConstants.radiusMedium),
                 ),
               ),
               onChanged: (_) => setState(() {}),
             ),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppConstants.spacing16),
+            padding:
+                const EdgeInsets.symmetric(horizontal: AppConstants.spacing16),
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
-                children: ['All', 'Beginner', 'Intermediate', 'Advanced'].map((filter) {
+                children: ['All', 'Beginner', 'Intermediate', 'Advanced']
+                    .map((filter) {
                   return Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: GestureDetector(
                       onTap: () => setState(() => _selectedFilter = filter),
                       child: Chip(
                         label: Text(filter),
-                        backgroundColor: _selectedFilter == filter ? AppColors.primary : Colors.grey[300],
+                        backgroundColor: _selectedFilter == filter
+                            ? AppColors.primary
+                            : Colors.grey[300],
                         labelStyle: TextStyle(
-                          color: _selectedFilter == filter ? Colors.white : Colors.black,
+                          color: _selectedFilter == filter
+                              ? Colors.white
+                              : Colors.black,
                         ),
                       ),
                     ),
@@ -84,14 +93,16 @@ class _VocabularyListScreenState extends ConsumerState<VocabularyListScreen> {
             ),
           ),
           Expanded(
-            child: vocab.when(
+            child: vocabAsync.when(
               data: (vocabList) {
                 final filtered = vocabList.where((v) {
-                  return v.word.toLowerCase().contains(_searchController.text.toLowerCase());
+                  return v.word
+                      .toLowerCase()
+                      .contains(_searchController.text.toLowerCase());
                 }).toList();
 
                 if (filtered.isEmpty) {
-                  return Center(child: Text('No words found'));
+                  return const Center(child: Text('No words found'));
                 }
 
                 return ListView.builder(
@@ -100,7 +111,8 @@ class _VocabularyListScreenState extends ConsumerState<VocabularyListScreen> {
                   itemBuilder: (context, index) {
                     final word = filtered[index];
                     return GestureDetector(
-                      onTap: () => context.go('/vocabulary/${word.id}'),
+                      onTap: () =>
+                          context.go('${AppRouter.vocabulary}/${word.id}'),
                       child: CustomCard(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -110,34 +122,48 @@ class _VocabularyListScreenState extends ConsumerState<VocabularyListScreen> {
                               children: [
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         word.word,
-                                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                                        style: const TextStyle(
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.bold,
+                                        ),
                                       ),
                                       Text(
                                         word.partOfSpeech,
-                                        style: const TextStyle(color: Colors.grey),
+                                        style: const TextStyle(
+                                          color: Colors.grey,
+                                        ),
                                       ),
                                     ],
                                   ),
                                 ),
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 6),
                                   decoration: BoxDecoration(
                                     color: _getLevelColor(word.level),
                                     borderRadius: BorderRadius.circular(20),
                                   ),
                                   child: Text(
                                     word.level,
-                                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                    ),
                                   ),
                                 ),
                               ],
                             ),
                             const SizedBox(height: 8),
-                            Text(word.meaning, maxLines: 2),
+                            Text(
+                              word.meaning,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ],
                         ),
                       ),
@@ -145,7 +171,7 @@ class _VocabularyListScreenState extends ConsumerState<VocabularyListScreen> {
                   },
                 );
               },
-              loading: () => Center(child: CircularProgressIndicator()),
+              loading: () => const Center(child: CircularProgressIndicator()),
               error: (err, st) => Center(child: Text('Error: $err')),
             ),
           ),

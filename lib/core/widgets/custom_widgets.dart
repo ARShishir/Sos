@@ -1,5 +1,3 @@
-// ignore_for_file: use_super_parameters
-
 import 'package:flutter/material.dart';
 import 'package:englishfun/core/constants/app_constants.dart';
 import 'package:englishfun/core/theme/app_theme.dart';
@@ -22,6 +20,7 @@ class CustomCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return GestureDetector(
       onTap: onTap,
       child: Card(
@@ -29,7 +28,10 @@ class CustomCard extends StatelessWidget {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(borderRadius),
         ),
-        color: backgroundColor ?? AppColors.surface,
+        // Use theme's card color if not specified
+        color: backgroundColor ??
+            theme.cardTheme.color ??
+            theme.colorScheme.surface,
         child: Padding(
           padding: padding,
           child: child,
@@ -63,11 +65,12 @@ class RoundedButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return ElevatedButton(
       onPressed: isLoading ? null : onPressed,
       style: ElevatedButton.styleFrom(
-        backgroundColor: backgroundColor ?? AppColors.primary,
-        foregroundColor: textColor ?? Colors.white,
+        backgroundColor: backgroundColor ?? theme.colorScheme.primary,
+        foregroundColor: textColor ?? theme.colorScheme.onPrimary,
         elevation: 4,
         padding: padding,
         shape: RoundedRectangleBorder(
@@ -79,7 +82,9 @@ class RoundedButton extends StatelessWidget {
               width: 24,
               height: 24,
               child: CircularProgressIndicator(
-                valueColor: AlwaysStoppedAnimation<Color>(textColor ?? Colors.white),
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  textColor ?? theme.colorScheme.onPrimary,
+                ),
               ),
             )
           : Row(
@@ -114,22 +119,29 @@ class WordChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final Color defaultBg = isSelected
+        ? (selectedColor ?? theme.colorScheme.primary)
+        : (backgroundColor ?? theme.colorScheme.surfaceVariant);
+    final Color defaultTextColor =
+        isSelected ? theme.colorScheme.onPrimary : theme.colorScheme.onSurface;
+
     return GestureDetector(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
         decoration: BoxDecoration(
-          color: isSelected ? (selectedColor ?? AppColors.primary) : (backgroundColor ?? AppColors.background),
+          color: defaultBg,
           borderRadius: BorderRadius.circular(AppConstants.radiusMedium),
           border: Border.all(
-            color: isSelected ? AppColors.primary : AppColors.divider,
+            color: isSelected ? theme.colorScheme.primary : theme.dividerColor,
             width: isSelected ? 2 : 1,
           ),
         ),
         child: Text(
           label,
           style: TextStyle(
-            color: isSelected ? Colors.white : AppColors.textDark,
+            color: defaultTextColor,
             fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
           ),
         ),
@@ -152,15 +164,17 @@ class ProgressBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final Color progressColorFinal = progressColor ?? theme.colorScheme.primary;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (label.isNotEmpty) ...[
           Text(
             label,
-            style: const TextStyle(
+            style: theme.textTheme.titleSmall?.copyWith(
               fontWeight: FontWeight.w600,
-              color: AppColors.textDark,
             ),
           ),
           const SizedBox(height: 8),
@@ -170,18 +184,15 @@ class ProgressBar extends StatelessWidget {
           child: LinearProgressIndicator(
             value: progress.clamp(0.0, 1.0),
             minHeight: 8,
-            backgroundColor: AppColors.divider,
-            valueColor: AlwaysStoppedAnimation<Color>(
-              progressColor ?? AppColors.primary,
-            ),
+            backgroundColor: theme.colorScheme.surfaceVariant,
+            valueColor: AlwaysStoppedAnimation<Color>(progressColorFinal),
           ),
         ),
         const SizedBox(height: 4),
         Text(
           '${(progress * 100).toStringAsFixed(0)}%',
-          style: const TextStyle(
-            fontSize: 12,
-            color: AppColors.textMedium,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
       ],
@@ -211,14 +222,14 @@ class CustomTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
-          style: const TextStyle(
+          style: theme.textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.w600,
-            color: AppColors.textDark,
           ),
         ),
         const SizedBox(height: 8),
@@ -230,7 +241,7 @@ class CustomTextField extends StatelessWidget {
             hintText: hintText,
             prefixIcon: prefixIcon != null ? Icon(prefixIcon) : null,
             suffixIcon: suffixIcon,
-          ),
+          ).applyDefaults(theme.inputDecorationTheme),
         ),
       ],
     );
@@ -255,6 +266,7 @@ class EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -266,13 +278,13 @@ class EmptyState extends StatelessWidget {
           const SizedBox(height: 16),
           Text(
             title,
-            style: Theme.of(context).textTheme.titleLarge,
+            style: theme.textTheme.titleLarge,
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 8),
           Text(
             description,
-            style: Theme.of(context).textTheme.bodyMedium,
+            style: theme.textTheme.bodyMedium,
             textAlign: TextAlign.center,
           ),
           if (onAction != null && actionLabel != null) ...[

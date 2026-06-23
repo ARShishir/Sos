@@ -25,36 +25,57 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
   bool _isCorrect = false;
   bool _isInitialized = false;
 
-  // 🎯 কুইজ শেষে ইউজার প্রোফাইলে রিয়েল-টাইম XP এবং Words কাউন্ট আপডেট লজিক
+  // 🎯 Update user progress after finishing the quiz
   Future<void> _updateUserProgress() async {
     final userId = _supabase.auth.currentUser?.id;
     if (userId == null) return;
 
     try {
-      // প্রথমে কারেন্ট প্রোফাইল ডেটা নেওয়া হচ্ছে
+      // Fetch current profile data from 'users' table
       final profile = await _supabase
-          .from('profiles')
-          .select('totalXP, totalWordsLearned')
+          .from('users')
+          .select('total_xp, total_words_learned, daily_streak')
           .eq('id', userId)
-          .single();
+          .maybeSingle();
 
-      final int currentXP = profile['totalXP'] ?? 0;
-      final int currentWords = profile['totalWordsLearned'] ?? 0;
+      if (profile == null) {
+        print('No profile found for user $userId');
+        return;
+      }
 
-      // ডেটাবেজে সরাসরি রিয়েল-টাইম ইনক্রিমেন্ট পুশ
-      await _supabase.from('profiles').update({
-        'totalXP': currentXP + 10, // প্রতি সঠিক সেশনের জন্য ১০ এক্সপি বোনাস
-        'totalWordsLearned': currentWords + 1, // ১টি নতুন শব্দ যোগ
+      final int currentXP = profile['total_xp'] ?? 0;
+      final int currentWords = profile['total_words_learned'] ?? 0;
+      final int currentStreak = profile['daily_streak'] ?? 0;
+
+      // Increment XP by 10, words learned by 1, and daily streak by 1
+      await _supabase.from('users').update({
+        'total_xp': currentXP + 10,
+        'total_words_learned': currentWords + 1,
+        'daily_streak': currentStreak + 1,
+        'updated_at': DateTime.now().toIso8601String(),
       }).eq('id', userId);
+
+      // Also update the daily_streaks table if you have it
+      await _supabase.from('daily_streaks').upsert({
+        'user_id': userId,
+        'streak_count': currentStreak + 1,
+        'last_practice_date': DateTime.now().toIso8601String(),
+        'updated_at': DateTime.now().toIso8601String(),
+      });
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('🎉 কুইজ সফল! +10 XP যুক্ত হয়েছে।')),
+          const SnackBar(content: Text('🎉 Quiz completed! +10 XP added.')),
         );
         context.go(AppRouter.home);
       }
     } catch (e) {
       print('Error updating progress: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error updating progress: $e')),
+        );
+      }
     }
   }
 
@@ -68,7 +89,6 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
           onPressed: () => context.go(AppRouter.home),
         ),
       ),
-      // 🌍 লাইভ প্রশ্ন ব্যাংকের জন্য সরাসরি Supabase Stream Builder ব্যবহার
       body: StreamBuilder<List<Map<String, dynamic>>>(
         stream: _supabase.from('practice_questions').stream(primaryKey: ['id']),
         builder: (context, snapshot) {
@@ -76,20 +96,42 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
             return const Center(child: CircularProgressIndicator());
           }
 
-          if (snapshot.hasError ||
-              !snapshot.hasData ||
-              snapshot.data!.isEmpty) {
-            print('Error or empty data: ${snapshot.error}');
-            return const Center(
-                child: Text('No practice questions available in Database'));
+          if (snapshot.hasError) {
+            print('Error loading questions: ${snapshot.error}');
+            return Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.error_outline, size: 64, color: Colors.red),
+                  SizedBox(height: 16),
+                  Text('Failed to load questions. Please try again.'),
+                  SizedBox(height: 16),
+                  ElevatedButton(
+                    onPressed: () => setState(() {}),
+                    child: Text('Retry'),
+                  ),
+                ],
+              ),
+            );
+          }
+
+          if (!snapshot.hasData || snapshot.data!.isEmpty) {
+            return Center(
+              child: Text('No practice questions available.'),
+            );
           }
 
           final questionList = snapshot.data!;
 
-          // প্রথমবার রান করার সময় অ্যান্সার লিস্ট ইনিশিয়াল করা হচ্ছে (ক্র্যাশ ফিক্স)
+          // Initialize selected answers list once
           if (!_isInitialized) {
             _selectedAnswers = List.filled(questionList.length, '');
             _isInitialized = true;
+          }
+
+          // Ensure current index is valid
+          if (_currentQuestionIndex >= questionList.length) {
+            _currentQuestionIndex = 0;
           }
 
           final question = questionList[_currentQuestionIndex];
@@ -108,6 +150,12 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
 
   Widget _buildPracticeContent(BuildContext context,
       Map<String, dynamic> question, double progress, int totalQuestions) {
+    // Extract question data using correct column names
+    final questionText = question['question'] ?? 'Question missing';
+    final options = question['options'] as List<dynamic>? ?? [];
+    final correctAnswer = question['correct_answer'] ?? '';
+    final questionType = question['type'] ?? 'multiple_choice';
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppConstants.spacing16),
       child: Column(
@@ -120,6 +168,10 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
                 '${_currentQuestionIndex + 1}/$totalQuestions',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
+              Chip(
+                label: Text(questionType.replaceAll('_', ' ').toUpperCase()),
+                backgroundColor: AppColors.primary.withOpacity(0.1),
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -129,24 +181,24 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
           ),
           const SizedBox(height: 32),
 
-          // প্রশ্ন উইজেট কার্ড
+          // Question card
           CustomCard(
             backgroundColor: const Color(0xFFF5F7FA),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  question['question_text'] ?? 'Question missing?',
+                  questionText,
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 20),
-                _buildMultipleChoice(question),
+                _buildAnswerOptions(questionType, options, correctAnswer),
               ],
             ),
           ),
           const SizedBox(height: 32),
 
-          // ফিডব্যাক মেসেজ প্যানেল
+          // Feedback message
           if (_showFeedback)
             Container(
               padding: const EdgeInsets.all(12),
@@ -158,7 +210,9 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
                 borderRadius: BorderRadius.circular(AppConstants.radiusSmall),
               ),
               child: Text(
-                _isCorrect ? '✓ Correct Answer!' : '✗ Incorrect. Try again!',
+                _isCorrect
+                    ? '✓ Correct!'
+                    : '✗ Incorrect. Correct answer: $correctAnswer',
                 style: TextStyle(
                   color: _isCorrect ? Colors.green : Colors.red,
                   fontWeight: FontWeight.bold,
@@ -167,7 +221,7 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
             ),
           const SizedBox(height: 24),
 
-          // নেভিগেশন কন্ট্রোল বাটন
+          // Navigation buttons
           Row(
             children: [
               if (_currentQuestionIndex > 0)
@@ -185,7 +239,7 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
                     if (_currentQuestionIndex < totalQuestions - 1) {
                       _nextQuestion();
                     } else {
-                      _updateUserProgress(); // শেষ প্রশ্নে সাবমিট করলে ডেটাবেজ আপডেট হবে
+                      _updateUserProgress(); // Submit and update progress
                     }
                   },
                   icon: Icon(_currentQuestionIndex == totalQuestions - 1
@@ -203,86 +257,105 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
     );
   }
 
-  Widget _buildMultipleChoice(Map<String, dynamic> question) {
-    // ডাটাবেজের কলাম ফরম্যাট অনুযায়ী কাস্টমাইজড (যেমন JSON বা List আকারে থাকলে)
-    final options = question['options'] as List<dynamic>? ?? [];
-    final correctAnswer = question['correct_answer'] ?? '';
+  Widget _buildAnswerOptions(
+      String type, List<dynamic> options, String correctAnswer) {
+    if (type == 'true_false') {
+      // For true/false, options are ["True", "False"]
+      return Column(
+        children: options.map((option) {
+          final optionStr = option.toString();
+          return _buildOptionTile(optionStr, correctAnswer);
+        }).toList(),
+      );
+    } else if (type == 'fill_blank') {
+      // For fill in the blank, options are possible answers
+      return Column(
+        children: options.map((option) {
+          final optionStr = option.toString();
+          return _buildOptionTile(optionStr, correctAnswer);
+        }).toList(),
+      );
+    } else {
+      // Default: multiple_choice
+      return Column(
+        children: options.map((option) {
+          final optionStr = option.toString();
+          return _buildOptionTile(optionStr, correctAnswer);
+        }).toList(),
+      );
+    }
+  }
 
-    return Column(
-      children: options.map((option) {
-        final optionStr = option.toString();
-        final isSelected = _selectedAnswers[_currentQuestionIndex] == optionStr;
-        final isCorrect = optionStr == correctAnswer;
+  Widget _buildOptionTile(String optionStr, String correctAnswer) {
+    final isSelected = _selectedAnswers[_currentQuestionIndex] == optionStr;
+    final isCorrect = optionStr == correctAnswer;
 
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: GestureDetector(
-            onTap: () {
-              setState(() {
-                _selectedAnswers[_currentQuestionIndex] = optionStr;
-                _isCorrect = optionStr == correctAnswer;
-                _showFeedback = true;
-              });
-            },
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: _showFeedback && isCorrect
-                    ? Colors.green[100]
-                    : _showFeedback && isSelected && !isCorrect
-                        ? Colors.red[100]
-                        : isSelected
-                            ? AppColors.primary.withOpacity(0.1)
-                            : Colors.grey[100],
-                border: Border.all(
-                  color: _showFeedback && isCorrect
-                      ? Colors.green
-                      : _showFeedback && isSelected && !isCorrect
-                          ? Colors.red
-                          : isSelected
-                              ? AppColors.primary
-                              : Colors.grey[300]!,
-                  width: isSelected ? 2 : 1,
-                ),
-                borderRadius: BorderRadius.circular(AppConstants.radiusSmall),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 24,
-                    height: 24,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: isSelected ? AppColors.primary : Colors.grey,
-                      ),
-                      color:
-                          isSelected ? AppColors.primary : Colors.transparent,
-                    ),
-                    child: isSelected
-                        ? const Icon(Icons.check, color: Colors.white, size: 16)
-                        : null,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      optionStr,
-                      style: TextStyle(
-                        fontWeight:
-                            isSelected ? FontWeight.bold : FontWeight.normal,
-                      ),
-                    ),
-                  ),
-                  if (_showFeedback && isCorrect)
-                    const Icon(Icons.check_circle, color: Colors.green),
-                  if (_showFeedback && isSelected && !isCorrect)
-                    const Icon(Icons.cancel, color: Colors.red),
-                ],
-              ),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: GestureDetector(
+        onTap: () {
+          setState(() {
+            _selectedAnswers[_currentQuestionIndex] = optionStr;
+            _isCorrect = isCorrect;
+            _showFeedback = true;
+          });
+        },
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: _showFeedback && isCorrect
+                ? Colors.green[100]
+                : _showFeedback && isSelected && !isCorrect
+                    ? Colors.red[100]
+                    : isSelected
+                        ? AppColors.primary.withOpacity(0.1)
+                        : Colors.grey[100],
+            border: Border.all(
+              color: _showFeedback && isCorrect
+                  ? Colors.green
+                  : _showFeedback && isSelected && !isCorrect
+                      ? Colors.red
+                      : isSelected
+                          ? AppColors.primary
+                          : Colors.grey[300]!,
+              width: isSelected ? 2 : 1,
             ),
+            borderRadius: BorderRadius.circular(AppConstants.radiusSmall),
           ),
-        );
-      }).toList(),
+          child: Row(
+            children: [
+              Container(
+                width: 24,
+                height: 24,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: isSelected ? AppColors.primary : Colors.grey,
+                  ),
+                  color: isSelected ? AppColors.primary : Colors.transparent,
+                ),
+                child: isSelected
+                    ? const Icon(Icons.check, color: Colors.white, size: 16)
+                    : null,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  optionStr,
+                  style: TextStyle(
+                    fontWeight:
+                        isSelected ? FontWeight.bold : FontWeight.normal,
+                  ),
+                ),
+              ),
+              if (_showFeedback && isCorrect)
+                const Icon(Icons.check_circle, color: Colors.green),
+              if (_showFeedback && isSelected && !isCorrect)
+                const Icon(Icons.cancel, color: Colors.red),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -291,8 +364,12 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
       setState(() {
         _showFeedback = false;
         _currentQuestionIndex--;
-        _isCorrect = _selectedAnswers[_currentQuestionIndex] ==
-            _selectedAnswers[_currentQuestionIndex]; // আগের স্টেট চেক
+        // Reset feedback based on current selection
+        final selected = _selectedAnswers[_currentQuestionIndex];
+        if (selected.isNotEmpty) {
+          // We'll need to re-evaluate correctness, but we'll let the user click again.
+          // For simplicity, we just hide feedback.
+        }
       });
     }
   }

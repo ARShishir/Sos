@@ -44,36 +44,47 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       return;
     }
 
-    // Call the controller directly. Riverpod maintains the state updates natively.
-    await ref.read(authControllerProvider.notifier).signIn(
-          email: email,
-          password: password,
-        );
+    try {
+      await ref.read(authControllerProvider.notifier).signIn(
+            email: email,
+            password: password,
+          );
 
-    // Read the evaluated result block safely using State checking hooks
-    final state = ref.read(authControllerProvider);
-    if (mounted) {
-      if (state.hasError) {
-        String errorMsg = 'Login failed';
-        final errStr = state.error.toString();
-        if (errStr.contains('Invalid login credentials') ||
-            errStr.contains('AuthException')) {
-          errorMsg = 'Invalid email or password';
-        }
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(errorMsg)));
-      } else {
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Login successful!')),
         );
         context.go('/home');
+      }
+    } catch (e) {
+      print('Login error: $e');
+
+      if (mounted) {
+        String errorMsg = 'Login failed. Please try again.';
+        final errorStr = e.toString().toLowerCase();
+
+        if (errorStr.contains('invalid login credentials') ||
+            errorStr.contains('auth_exception') ||
+            errorStr.contains('invalid password') ||
+            errorStr.contains('user not found')) {
+          errorMsg = 'Invalid email or password';
+        } else if (errorStr.contains('network') ||
+            errorStr.contains('socket') ||
+            errorStr.contains('timeout')) {
+          errorMsg = 'Network error. Please check your connection.';
+        } else {
+          errorMsg = 'Error: ${e.toString()}';
+        }
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(errorMsg)),
+        );
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    // Watch provider to listen for global loading states directly
     final authState = ref.watch(authControllerProvider);
     final isLoading = authState is AsyncLoading;
 

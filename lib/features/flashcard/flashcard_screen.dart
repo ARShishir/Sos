@@ -7,6 +7,7 @@ import 'package:englishfun/navigation/app_router.dart';
 import 'package:englishfun/core/widgets/custom_widgets.dart';
 import 'package:englishfun/core/constants/app_constants.dart';
 import 'package:englishfun/core/theme/app_theme.dart';
+import 'package:englishfun/core/theme/theme_provider.dart'; // 👈 for dark mode
 import 'package:englishfun/services/auth_provider.dart';
 
 class FlashcardScreen extends ConsumerStatefulWidget {
@@ -68,6 +69,9 @@ class _FlashcardScreenState extends ConsumerState<FlashcardScreen>
   }
 
   Widget _buildFlashcardContent(BuildContext context, vocabList) {
+    final themeMode = ref.watch(themeModeProvider);
+    final isDark = themeMode == ThemeMode.dark;
+
     return Column(
       children: [
         // Progress
@@ -83,8 +87,9 @@ class _FlashcardScreenState extends ConsumerState<FlashcardScreen>
               LinearProgressIndicator(
                 value: (_currentIndex + 1) / vocabList.length,
                 minHeight: 8,
-                backgroundColor: Colors.grey[300],
-                valueColor: AlwaysStoppedAnimation(AppColors.primary),
+                backgroundColor: isDark ? Colors.grey[700] : Colors.grey[300],
+                valueColor: AlwaysStoppedAnimation(
+                    Theme.of(context).colorScheme.primary),
               ),
             ],
           ),
@@ -105,7 +110,7 @@ class _FlashcardScreenState extends ConsumerState<FlashcardScreen>
               return FlashcardWidget(
                 word: vocab.word,
                 meaning: vocab.meaning,
-                bangla: vocab.banglaBikashom ?? vocab.banglaBikash,
+                bangla: vocab.bangla, // ✅ correct field name
                 isFlipped: _isFlipped[index],
                 onFlip: () {
                   setState(() {
@@ -117,7 +122,7 @@ class _FlashcardScreenState extends ConsumerState<FlashcardScreen>
           ),
         ),
 
-        // Navigation Buttons
+        // Navigation Buttons – theme‑aware
         Padding(
           padding: const EdgeInsets.all(AppConstants.spacing16),
           child: Row(
@@ -134,6 +139,10 @@ class _FlashcardScreenState extends ConsumerState<FlashcardScreen>
                     : null,
                 icon: Icon(Icons.arrow_back),
                 label: Text('Previous'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Theme.of(context).colorScheme.primary,
+                  foregroundColor: Colors.white,
+                ),
               ),
               ElevatedButton.icon(
                 onPressed: _currentIndex < vocabList.length - 1
@@ -146,6 +155,10 @@ class _FlashcardScreenState extends ConsumerState<FlashcardScreen>
                     : null,
                 icon: Icon(Icons.arrow_forward),
                 label: Text('Next'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Theme.of(context).colorScheme.primary,
+                  foregroundColor: Colors.white,
+                ),
               ),
             ],
           ),
@@ -173,6 +186,8 @@ class FlashcardWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(AppConstants.spacing24),
@@ -183,55 +198,72 @@ class FlashcardWidget extends StatelessWidget {
             transitionBuilder: (child, animation) {
               return ScaleTransition(scale: animation, child: child);
             },
-            child: CustomCard(
+            child: Card(
               key: ValueKey(isFlipped),
-              backgroundColor: isFlipped ? Color(0xFFFBC02D) : Color(0xFF0D47A1),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (!isFlipped) ...[
-                    const Text(
-                      'Tap to reveal',
-                      style: TextStyle(color: Colors.white70, fontSize: 14),
-                    ),
-                    const SizedBox(height: 24),
-                    Text(
-                      word,
-                      style: const TextStyle(
-                        fontSize: 48,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
+              color: isFlipped
+                  ? (isDark
+                      ? Colors.amber[700]
+                      : Colors.amber[300]) // flipped colour adapts
+                  : Theme.of(context).colorScheme.primary, // front uses primary
+              elevation: 8,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppConstants.radiusLarge),
+              ),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (!isFlipped) ...[
+                      const Text(
+                        'Tap to reveal',
+                        style: TextStyle(color: Colors.white70, fontSize: 14),
                       ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ] else ...[
-                    Text(
-                      meaning,
-                      style: const TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black87,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    if (bangla != null) ...[
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 24),
                       Text(
-                        '($bangla)',
+                        word,
                         style: const TextStyle(
-                          fontSize: 18,
-                          color: Colors.black54,
+                          fontSize: 48,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
                         ),
                         textAlign: TextAlign.center,
                       ),
-                    ]
+                    ] else ...[
+                      Text(
+                        meaning,
+                        style: TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold,
+                          color: isDark ? Colors.white : Colors.black87,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                      if (bangla != null) ...[
+                        const SizedBox(height: 16),
+                        Text(
+                          '($bangla)',
+                          style: TextStyle(
+                            fontSize: 18,
+                            color: isDark ? Colors.white70 : Colors.black54,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ]
+                    ],
+                    const SizedBox(height: 32),
+                    Text(
+                      'Tap to flip',
+                      style: TextStyle(
+                        color: isFlipped
+                            ? (isDark ? Colors.white70 : Colors.black54)
+                            : Colors.white70,
+                        fontSize: 12,
+                      ),
+                    ),
                   ],
-                  const SizedBox(height: 32),
-                  const Text(
-                    'Tap to flip',
-                    style: TextStyle(color: Colors.white70, fontSize: 12),
-                  ),
-                ],
+                ),
               ),
             ),
           ),

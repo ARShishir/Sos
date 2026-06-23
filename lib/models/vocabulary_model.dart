@@ -23,13 +23,12 @@ class VocabularyModel {
     return VocabularyModel(
       id: json['id']?.toString() ?? '',
       word: json['word']?.toString() ?? '',
-      // PostgreSQL lowercase কলাম নেম "partofspeech" হ্যান্ডেলিং
-      partOfSpeech: json['partofspeech']?.toString() ??
-          json['partOfSpeech']?.toString() ??
+      // ✅ Use snake_case from database
+      partOfSpeech: json['part_of_speech']?.toString() ??
+          json['partofspeech']?.toString() ??
           '',
       meaning: json['meaning']?.toString() ?? '',
       bangla: json['bangla']?.toString() ?? '',
-      // TEXT[] Array ডেটাকে নিরাপদভাবে List<String>-এ রূপান্তর
       synonyms: (json['synonyms'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
@@ -45,7 +44,7 @@ class VocabularyModel {
   Map<String, dynamic> toJson() => {
         'id': id,
         'word': word,
-        'partofspeech': partOfSpeech,
+        'part_of_speech': partOfSpeech, // ✅ snake_case
         'meaning': meaning,
         'bangla': bangla,
         'synonyms': synonyms,

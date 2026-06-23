@@ -50,7 +50,10 @@ class AppRouter {
 
       // Shell that holds the bottom navigation
       ShellRoute(
-        builder: (context, state, child) => MainShell(child: child, currentLocation: state.uri.toString()),
+        builder: (context, state, child) => MainShell(
+          child: child,
+          currentLocation: state.uri.toString(),
+        ),
         routes: [
           GoRoute(
             path: home,
@@ -68,7 +71,7 @@ class AppRouter {
                 path: ':id',
                 builder: (context, state) {
                   final id = state.pathParameters['id'];
-                  return VocabularyDetailScreen(vocabularyId: id ?? '1');
+                  return VocabularyDetailScreen(vocabularyId: id ?? '');
                 },
               ),
             ],

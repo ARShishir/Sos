@@ -24,24 +24,23 @@ class QuizResultModel {
 
     return QuizResultModel(
       id: json['id']?.toString() ?? '',
-      userId: json['userid']?.toString() ?? json['userId']?.toString() ?? '',
+      // ✅ Use snake_case from database
+      userId: json['user_id']?.toString() ?? json['userId']?.toString() ?? '',
       score: json['score'] as int? ?? 0,
-      // PostgreSQL lowercase কলাম নেম "totalquestions" হ্যান্ডেলিং
-      totalQuestions:
-          json['totalquestions'] as int? ?? json['totalQuestions'] as int? ?? 0,
-      accuracy: (json['accuracy'] is int)
-          ? (json['accuracy'] as int).toDouble()
-          : (json['accuracy'] as double? ?? json['accuracy'] as double? ?? 0.0),
-      completedAt: parseDateTime(json['completedat'] ?? json['completedAt']),
+      totalQuestions: json['total_questions'] as int? ??
+          json['totalQuestions'] as int? ??
+          0,
+      accuracy: (json['accuracy'] as num?)?.toDouble() ?? 0.0,
+      completedAt: parseDateTime(json['completed_at'] ?? json['completedAt']),
     );
   }
 
   Map<String, dynamic> toJson() => {
         'id': id,
-        'userid': userId,
+        'user_id': userId, // ✅ snake_case for database
         'score': score,
-        'totalquestions': totalQuestions,
+        'total_questions': totalQuestions, // ✅ snake_case for database
         'accuracy': accuracy,
-        'completedat': completedAt.toIso8601String(),
+        'completed_at': completedAt.toIso8601String(), // ✅ snake_case
       };
 }

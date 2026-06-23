@@ -7,7 +7,11 @@ import 'package:englishfun/navigation/app_router.dart';
 class MainShell extends StatefulWidget {
   final Widget child;
   final String currentLocation;
-  const MainShell({required this.child, required this.currentLocation, Key? key}) : super(key: key);
+  const MainShell({
+    required this.child,
+    required this.currentLocation,
+    Key? key,
+  }) : super(key: key);
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -45,11 +49,30 @@ class _MainShellState extends State<MainShell> {
               break;
           }
         },
+        // Use Theme colors – no hard‑coded colours
+        selectedItemColor: Theme.of(context).colorScheme.primary,
+        unselectedItemColor:
+            Theme.of(context).colorScheme.onSurface.withOpacity(0.6),
+        backgroundColor:
+            Theme.of(context).bottomNavigationBarTheme.backgroundColor,
+        elevation: 8,
         items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
-          BottomNavigationBarItem(icon: Icon(Icons.school), label: 'Practice'),
-          BottomNavigationBarItem(icon: Icon(Icons.library_books), label: 'Vocabulary'),
-          BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Profile'),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.home),
+            label: 'Home',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.school),
+            label: 'Practice',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.library_books),
+            label: 'Vocabulary',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.person),
+            label: 'Profile',
+          ),
         ],
       ),
     );

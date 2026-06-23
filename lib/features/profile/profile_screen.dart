@@ -3,10 +3,11 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:supabase_flutter/supabase_flutter.dart'; // সরাসরি সুপাবেস রিয়েল-টাইম কানেকশন
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:englishfun/navigation/app_router.dart';
 import 'package:englishfun/core/widgets/custom_widgets.dart';
 import 'package:englishfun/core/theme/app_theme.dart';
+import 'package:englishfun/core/theme/theme_provider.dart'; // 👈 added
 import 'package:englishfun/core/constants/app_constants.dart';
 import 'package:englishfun/services/auth_provider.dart';
 import 'package:englishfun/models/user_model.dart';
@@ -20,11 +21,9 @@ class ProfileScreen extends ConsumerStatefulWidget {
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final SupabaseClient _supabase = Supabase.instance.client;
-  bool _isDarkMode = false;
 
   @override
   Widget build(BuildContext context) {
-    // কারেন্ট লগইন থাকা ইউজারের ID নেওয়া হচ্ছে
     final currentUserId = _supabase.auth.currentUser?.id;
 
     if (currentUserId == null) {
@@ -33,81 +32,162 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        title: Text('Profile'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () => context.go(AppRouter.home),
+        ),
+      ),
+      body: StreamBuilder<List<Map<String, dynamic>>>(
+        stream: _supabase
+            .from('users')
+            .stream(primaryKey: ['id']).eq('id', currentUserId),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          if (snapshot.hasError) {
+            print('UI Rendering Error in ProfileScreen: ${snapshot.error}');
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(16.0),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.error_outline, size: 64, color: Colors.red),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Error loading profile: ${snapshot.error}',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    ElevatedButton(
+                      onPressed: () => setState(() {}),
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          if (!snapshot.hasData || snapshot.data!.isEmpty) {
+            return _buildNoProfileDataUI(context);
+          }
+
+          try {
+            final rawData = snapshot.data!.first;
+            final user = UserModel.fromJson(rawData);
+            return _buildProfileContent(context, user);
+          } catch (e) {
+            print('Error parsing user data: $e');
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(16.0),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.data_usage, size: 64, color: Colors.orange),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Failed to parse profile data. Please try again.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    ElevatedButton(
+                      onPressed: () => setState(() {}),
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+        },
+      ),
+    );
+  }
+
+  // No session UI (full Scaffold)
+  Widget _buildNoSessionUI(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
         title: const Text('Profile'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () => context.go(AppRouter.home),
         ),
       ),
-      // 🌍 Supabase Real-time Stream Engine ইন্টিগ্রেশন
-      body: StreamBuilder<List<Map<String, dynamic>>>(
-        stream: _supabase
-            .from(
-                'profiles') // আপনার ডাটাবেজের টেবিল স্ট্রাকচার অনুযায়ী নাম পরিবর্তন করতে পারেন
-            .stream(primaryKey: ['id']).eq('id', currentUserId),
-        builder: (context, snapshot) {
-          // ডেটা লোড হওয়ার মূহূর্তে লকার
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-
-          // ডাটাবেজ টেবিল রিড করতে এরর আসলে
-          if (snapshot.hasError) {
-            print('UI Rendering Error in ProfileScreen: ${snapshot.error}');
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child:
-                    Text('Error updating user statistics: ${snapshot.error}'),
-              ),
-            );
-          }
-
-          // সেশন ঠিক আছে কিন্তু প্রোফাইল টেবিল ব্ল্যাঙ্ক থাকলে
-          if (!snapshot.hasData || snapshot.data!.isEmpty) {
-            return _buildNoSessionUI(context);
-          }
-
-          // রিয়েল-টাইম র-ডেটা থেকে UserModel অবজেক্ট ম্যাপিং
-          final rawData = snapshot.data!.first;
-          final user = UserModel.fromJson(rawData);
-
-          return _buildProfileContent(context, user);
-        },
+      body: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.account_circle, size: 64, color: Colors.grey),
+            const SizedBox(height: 16),
+            const Text(
+              'Please sign in to view your profile',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'You are not currently logged in',
+              style: TextStyle(color: Colors.grey[600]),
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: () => context.go('/login'),
+              child: const Text('Go to Sign In'),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  // ⚠️ নো সেশন বা এরর রেসপন্স উইজেট
-  Widget _buildNoSessionUI(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(Icons.account_circle, size: 64, color: Colors.grey),
-          const SizedBox(height: 16),
-          const Text(
-            'No profile session detected.',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          ElevatedButton(
-            onPressed: () => context.go('/login'),
-            child: const Text('Go to Sign In'),
-          ),
-        ],
+  // No profile data UI
+  Widget _buildNoProfileDataUI(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Profile'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () => context.go(AppRouter.home),
+        ),
+      ),
+      body: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.person_off, size: 64, color: Colors.grey),
+            const SizedBox(height: 16),
+            const Text(
+              'No profile data found',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Your profile information is not available in the database.',
+              style: TextStyle(color: Colors.grey[600]),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  // 🏗️ মেইন প্রোফাইল স্ক্রিন কনটেন্ট UI বিল্ডার
+  // Main profile content with working dark mode switch
   Widget _buildProfileContent(BuildContext context, UserModel user) {
+    final themeMode = ref.watch(themeModeProvider);
+    final isDark = themeMode == ThemeMode.dark;
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppConstants.spacing16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          // ডাইনামিক অ্যাভাটার সাব-সিস্টেম
+          // Avatar
           Container(
             width: 100,
             height: 100,
@@ -121,16 +201,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
             child: Center(
               child: Text(
-                (user.avatar != null && user.avatar.isNotEmpty)
-                    ? user.avatar
-                    : '👤',
+                (user.avatar.isNotEmpty) ? user.avatar : '👤',
                 style: const TextStyle(fontSize: 48),
               ),
             ),
           ),
           const SizedBox(height: 16),
 
-          // ইউজার বেসিক ইনফো
+          // User info
           Text(
             user.name,
             style: Theme.of(context).textTheme.displayMedium ??
@@ -144,7 +222,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
           const SizedBox(height: 32),
 
-          // লাইভ মেট্রিক্স ট্র্যাকিং ড্যাশবোর্ড গ্রিড
+          // Stats grid
           GridView.count(
             crossAxisCount: 2,
             shrinkWrap: true,
@@ -176,7 +254,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
           const SizedBox(height: 32),
 
-          // সেটিংস সেকশন মেনু ব্লক
+          // Settings
           Align(
             alignment: Alignment.centerLeft,
             child: Text(
@@ -197,9 +275,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ],
                 ),
                 Switch(
-                  value: _isDarkMode,
-                  onChanged: (value) {
-                    setState(() => _isDarkMode = value);
+                  value: isDark,
+                  onChanged: (_) {
+                    ref.read(themeModeProvider.notifier).toggleTheme();
                   },
                 ),
               ],
@@ -207,7 +285,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
           const SizedBox(height: 32),
 
-          // সাইন আউট বাটন লজিক
+          // Logout button
           SizedBox(
             width: double.infinity,
             child: ElevatedButton.icon(

@@ -25,16 +25,14 @@ class UserModel {
       name: json['name']?.toString() ?? '',
       email: json['email']?.toString() ?? '',
       avatar: json['avatar']?.toString() ?? '👤',
-      // PostgreSQL lowercase কলাম নেম হ্যান্ডেলিং
-      totalWordsLearned: json['totalwordslearned'] as int? ??
-          json['totalWordsLearned'] as int? ??
+      // ✅ Use snake_case from database
+      totalWordsLearned: json['total_words_learned'] as int? ??
+          json['totalwordslearned'] as int? ??
           0,
       dailyStreak:
-          json['dailystreak'] as int? ?? json['dailyStreak'] as int? ?? 0,
-      accuracy: (json['accuracy'] is int)
-          ? (json['accuracy'] as int).toDouble()
-          : (json['accuracy'] as double? ?? json['accuracy'] as double? ?? 0.0),
-      totalXP: json['totalxp'] as int? ?? json['totalXP'] as int? ?? 0,
+          json['daily_streak'] as int? ?? json['dailystreak'] as int? ?? 0,
+      accuracy: (json['accuracy'] as num?)?.toDouble() ?? 0.0,
+      totalXP: json['total_xp'] as int? ?? json['totalxp'] as int? ?? 0,
     );
   }
 
@@ -43,9 +41,9 @@ class UserModel {
         'name': name,
         'email': email,
         'avatar': avatar,
-        'totalwordslearned': totalWordsLearned,
-        'dailystreak': dailyStreak,
+        'total_words_learned': totalWordsLearned, // ✅ snake_case
+        'daily_streak': dailyStreak, // ✅ snake_case
         'accuracy': accuracy,
-        'totalxp': totalXP,
+        'total_xp': totalXP, // ✅ snake_case
       };
 }

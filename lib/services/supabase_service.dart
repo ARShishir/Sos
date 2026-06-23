@@ -1,3 +1,4 @@
+// lib/services/supabase_service.dart
 // ignore_for_file: avoid_print
 
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -31,19 +32,27 @@ class SupabaseService {
 
   // ========== AUTHENTICATION ==========
 
+  // lib/services/supabase_service.dart (only signUp method changed)
   Future<AuthResponse> signUp({
     required String email,
     required String password,
     required String name,
   }) async {
     try {
-      final response =
-          await client.auth.signUp(email: email, password: password);
+      print('🔵 Attempting sign-up for email: $email');
+      final response = await client.auth.signUp(
+        email: email,
+        password: password,
+      );
+      print('🔵 Sign-up response received: ${response.user?.id ?? 'null'}');
+
       if (response.user != null) {
+        final formattedName =
+            name.isNotEmpty ? name : _formatNameFromEmail(email);
         await client.from('users').insert({
           'id': response.user!.id,
           'email': email,
-          'name': name,
+          'name': formattedName,
           'avatar': '👤',
           'total_words_learned': 0,
           'daily_streak': 0,
@@ -57,21 +66,30 @@ class SupabaseService {
           'streak_count': 0,
           'last_practice_date': DateTime.now().toIso8601String(),
           'created_at': DateTime.now().toIso8601String(),
+          'updated_at': DateTime.now().toIso8601String(),
         });
+        print('✅ User profile and daily streak created successfully.');
+      } else {
+        print(
+            '⚠️ Sign-up response user is null. Check email confirmation settings.');
       }
       return response;
     } catch (e) {
-      print('Sign up failed: $e');
+      print('❌ Sign-up error: $e');
       rethrow;
     }
   }
-
-  Future<AuthResponse> signIn(
-      {required String email, required String password}) async {
+  Future<AuthResponse> signIn({
+    required String email,
+    required String password,
+  }) async {
     try {
-      final response = await client.auth
-          .signInWithPassword(email: email, password: password);
+      final response = await client.auth.signInWithPassword(
+        email: email,
+        password: password,
+      );
       if (response.user != null) {
+        await _ensureUserProfile(response.user!.id, email);
         await client
             .from('users')
             .update({'updated_at': DateTime.now().toIso8601String()}).eq(
@@ -82,6 +100,56 @@ class SupabaseService {
       print('Sign in failed: $e');
       rethrow;
     }
+  }
+
+  /// Ensures a user row exists; creates one with a formatted name if missing.
+  Future<void> _ensureUserProfile(String userId, String email) async {
+    try {
+      final existing = await getUserProfile(userId);
+      if (existing == null) {
+        final formattedName = _formatNameFromEmail(email);
+        print(
+          'Creating missing profile for user: $userId with name: $formattedName',
+        );
+        await client.from('users').insert({
+          'id': userId,
+          'email': email,
+          'name': formattedName,
+          'avatar': '👤',
+          'total_words_learned': 0,
+          'daily_streak': 0,
+          'accuracy': 0.0,
+          'total_xp': 0,
+          'created_at': DateTime.now().toIso8601String(),
+          'updated_at': DateTime.now().toIso8601String(),
+        });
+        await client.from('daily_streaks').insert({
+          'user_id': userId,
+          'streak_count': 0,
+          'last_practice_date': DateTime.now().toIso8601String(),
+          'created_at': DateTime.now().toIso8601String(),
+          'updated_at': DateTime.now().toIso8601String(),
+        });
+      }
+    } catch (e) {
+      print('Error ensuring user profile: $e');
+    }
+  }
+
+  /// Helper to format email local part into a readable name
+  String _formatNameFromEmail(String email) {
+    final localPart = email.split('@').first;
+    final parts = localPart.split(RegExp(r'[._\-]'));
+    final formatted =
+        parts.map((p) => p.trim()).where((p) => p.isNotEmpty).join(' ');
+    return formatted
+        .split(' ')
+        .map(
+          (w) => w.isNotEmpty
+              ? w[0].toUpperCase() + w.substring(1).toLowerCase()
+              : '',
+        )
+        .join(' ');
   }
 
   Future<void> signOut() async {
@@ -120,13 +188,12 @@ class SupabaseService {
   }) async {
     try {
       final updates = <String, dynamic>{
-        'updated_at': DateTime.now().toIso8601String()
+        'updated_at': DateTime.now().toIso8601String(),
       };
       if (name != null) updates['name'] = name;
       if (avatar != null) updates['avatar'] = avatar;
-      if (totalWordsLearned != null) {
+      if (totalWordsLearned != null)
         updates['total_words_learned'] = totalWordsLearned;
-      }
       if (dailyStreak != null) updates['daily_streak'] = dailyStreak;
       if (accuracy != null) updates['accuracy'] = accuracy;
       if (totalXP != null) updates['total_xp'] = totalXP;
@@ -183,8 +250,10 @@ class SupabaseService {
 
   // ========== PRACTICE QUESTIONS ==========
 
-  Future<List<PracticeQuestion>> getPracticeQuestions(
-      {String? type, String? level}) async {
+  Future<List<PracticeQuestion>> getPracticeQuestions({
+    String? type,
+    String? level,
+  }) async {
     try {
       var query = client.from('practice_questions').select();
       if (type != null) query = query.eq('type', type);
@@ -240,6 +309,7 @@ class SupabaseService {
       await client.from('daily_streaks').update({
         'streak_count': streakCount,
         'last_practice_date': lastPracticeDate.toIso8601String(),
+        'updated_at': DateTime.now().toIso8601String(),
       }).eq('user_id', userId);
     } catch (e) {
       print('Failed to update daily streak: $e');
@@ -288,8 +358,10 @@ class SupabaseService {
     required bool mastered,
   }) async {
     try {
-      final existing =
-          await getUserProgress(userId: userId, vocabularyId: vocabularyId);
+      final existing = await getUserProgress(
+        userId: userId,
+        vocabularyId: vocabularyId,
+      );
       if (existing != null) {
         await client
             .from('user_progress')
@@ -298,6 +370,7 @@ class SupabaseService {
               'correct': existing.correct + correct,
               'mastered': mastered,
               'last_attempt': DateTime.now().toIso8601String(),
+              'updated_at': DateTime.now().toIso8601String(),
             })
             .eq('user_id', userId)
             .eq('vocabulary_id', vocabularyId);
@@ -311,6 +384,8 @@ class SupabaseService {
           'correct': correct,
           'mastered': mastered,
           'last_attempt': DateTime.now().toIso8601String(),
+          'created_at': DateTime.now().toIso8601String(),
+          'updated_at': DateTime.now().toIso8601String(),
         });
       }
     } catch (e) {
@@ -333,8 +408,10 @@ class SupabaseService {
     }
   }
 
-  Future<void> addToFavorites(
-      {required String userId, required String vocabularyId}) async {
+  Future<void> addToFavorites({
+    required String userId,
+    required String vocabularyId,
+  }) async {
     try {
       await client.from('user_favorites').insert({
         'id':
@@ -348,8 +425,10 @@ class SupabaseService {
     }
   }
 
-  Future<void> removeFromFavorites(
-      {required String userId, required String vocabularyId}) async {
+  Future<void> removeFromFavorites({
+    required String userId,
+    required String vocabularyId,
+  }) async {
     try {
       await client
           .from('user_favorites')

@@ -3,10 +3,11 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:supabase_flutter/supabase_flutter.dart'; // সরাসরি সুপাবেস ইঞ্জিন ইন্টিগ্রেশন
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:englishfun/navigation/app_router.dart';
 import 'package:englishfun/core/widgets/custom_widgets.dart';
 import 'package:englishfun/core/theme/app_theme.dart';
+import 'package:englishfun/core/theme/theme_provider.dart'; // for dark mode
 import 'package:englishfun/core/constants/app_constants.dart';
 
 class QuizScreen extends ConsumerStatefulWidget {
@@ -24,47 +25,46 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
   String? _selectedAnswer;
   bool _answered = false;
 
-  // 🎯 কুইজ শেষে রিয়েল-টাইম এক্যুরেসি ও এক্সপি ডাটাবেজে পুশ করার মেকানিজম
   Future<void> _submitFinalQuizMetrics(int totalQuestions) async {
     final userId = _supabase.auth.currentUser?.id;
     if (userId == null) return;
 
-    // ডাইনামিক এক্যুরেসি ক্যালকুলেশন
     final double sessionAccuracy = (_score / totalQuestions) * 100;
-    final int earnedXP = _score * 15; // প্রতি সঠিক উত্তরের জন্য ১৫ এক্সপি বোনাস
+    final int earnedXP = _score * 15;
 
     try {
-      // বর্তমান প্রোফাইলের ডেটা রিড করা হচ্ছে
+      // ✅ Use 'users' table, correct columns: total_xp, accuracy
       final profile = await _supabase
-          .from('profiles')
-          .select('totalXP, accuracy')
+          .from('users')
+          .select('total_xp, accuracy')
           .eq('id', userId)
-          .single();
+          .maybeSingle();
 
-      final int currentXP = profile['totalXP'] ?? 0;
+      if (profile == null) {
+        print('No profile found for user $userId');
+        // Still show completion, but don't update DB
+        if (mounted) _showQuizCompletion(totalQuestions, earnedXP);
+        return;
+      }
+
+      final int currentXP = profile['total_xp'] ?? 0;
       final double currentAccuracy =
           (profile['accuracy'] as num?)?.toDouble() ?? 0.0;
 
-      // নতুন এবং পুরাতন এক্যুরেসির গড় (Average Accuracy)
       final double finalAccuracy = currentAccuracy == 0.0
           ? sessionAccuracy
           : (currentAccuracy + sessionAccuracy) / 2;
 
-      // সুপাবেস টেবিলে রিয়েল-টাইম আপডেট পুশ
-      await _supabase.from('profiles').update({
-        'totalXP': currentXP + earnedXP,
+      await _supabase.from('users').update({
+        'total_xp': currentXP + earnedXP,
         'accuracy': finalAccuracy,
+        'updated_at': DateTime.now().toIso8601String(),
       }).eq('id', userId);
 
-      if (mounted) {
-        _showQuizCompletion(totalQuestions, earnedXP);
-      }
+      if (mounted) _showQuizCompletion(totalQuestions, earnedXP);
     } catch (e) {
       print('Database Update Error: $e');
-      // ডাটাবেজ অফলাইন বা এরর হলেও ইউজারকে স্কোরবোর্ড দেখানো হবে
-      if (mounted) {
-        _showQuizCompletion(totalQuestions, earnedXP);
-      }
+      if (mounted) _showQuizCompletion(totalQuestions, earnedXP);
     }
   }
 
@@ -78,12 +78,11 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
           onPressed: () => context.go(AppRouter.home),
         ),
       ),
-      // 🌍 'Advanced' ফিল্টার করা কুইজের জন্য সুপাবেস লাইভ স্ট্রিম
       body: StreamBuilder<List<Map<String, dynamic>>>(
+        // ✅ Use correct column: 'level' instead of 'difficulty_level'
         stream: _supabase
             .from('practice_questions')
-            .stream(primaryKey: ['id']).eq(
-                'difficulty_level', 'Advanced'), // এডভান্সড ডেটা ফিল্টারিং
+            .stream(primaryKey: ['id']).eq('level', 'Advanced'),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
@@ -98,6 +97,10 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
           }
 
           final questionList = snapshot.data!;
+          // Ensure index is within range
+          if (_currentQuestionIndex >= questionList.length) {
+            _currentQuestionIndex = 0;
+          }
           final currentQuestion = questionList[_currentQuestionIndex];
           final progress = (_currentQuestionIndex + 1) / questionList.length;
 
@@ -113,6 +116,8 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
       Map<String, dynamic> currentQuestion,
       double progress,
       int totalQuestions) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppConstants.spacing16),
       child: Column(
@@ -128,7 +133,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
               Text(
                 'Score: $_score',
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: AppColors.primary,
+                      color: Theme.of(context).colorScheme.primary,
                       fontWeight: FontWeight.bold,
                     ),
               ),
@@ -138,19 +143,21 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
           LinearProgressIndicator(
             value: progress,
             minHeight: 8,
-            backgroundColor: Colors.grey[300],
-            valueColor: AlwaysStoppedAnimation(AppColors.primary),
+            backgroundColor: isDark ? Colors.grey[700] : Colors.grey[300],
+            valueColor:
+                AlwaysStoppedAnimation(Theme.of(context).colorScheme.primary),
           ),
           const SizedBox(height: 32),
-
-          // প্রশ্ন এবং অপশন কার্ড
           CustomCard(
-            backgroundColor: const Color(0xFFF5F7FA),
+            // Use theme-aware background
+            backgroundColor:
+                isDark ? Colors.grey[850] : const Color(0xFFF5F7FA),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  currentQuestion['question_text'] ?? 'Question Missing',
+                  // ✅ Use 'question' column
+                  currentQuestion['question'] ?? 'Question Missing',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 20),
@@ -159,11 +166,9 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
             ),
           ),
           const SizedBox(height: 32),
-
-          // সাবমিট / নেক্সট ডাইনামিক বাটন
           ElevatedButton.icon(
             onPressed: _selectedAnswer == null
-                ? null // উত্তর সিলেক্ট না করলে বাটন ডিজেবল থাকবে
+                ? null
                 : _answered
                     ? () {
                         if (_currentQuestionIndex < totalQuestions - 1) {
@@ -173,17 +178,14 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                             _answered = false;
                           });
                         } else {
-                          _submitFinalQuizMetrics(
-                              totalQuestions); // শেষ প্রশ্নে ডেটাবেজ আপডেট কল
+                          _submitFinalQuizMetrics(totalQuestions);
                         }
                       }
                     : () {
                         setState(() => _answered = true);
                         final isCorrect = _selectedAnswer ==
                             currentQuestion['correct_answer'];
-                        if (isCorrect) {
-                          setState(() => _score++);
-                        }
+                        if (isCorrect) setState(() => _score++);
                       },
             icon: Icon(_answered ? Icons.arrow_forward : Icons.check),
             label: Text(_answered
@@ -191,6 +193,10 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                     ? 'Finish'
                     : 'Next')
                 : 'Submit Answer'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.primary,
+              foregroundColor: Colors.white,
+            ),
           ),
         ],
       ),
@@ -221,20 +227,27 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                         ? Colors.green[100]
                         : _answered && !isCorrect
                             ? Colors.red[100]
-                            : AppColors.primary.withOpacity(0.1))
+                            : Theme.of(context)
+                                .colorScheme
+                                .primary
+                                .withOpacity(0.1))
                     : (_answered && isCorrect
                         ? Colors.green[100]
-                        : Colors.grey[100]),
+                        : Theme.of(context).brightness == Brightness.dark
+                            ? Colors.grey[800]
+                            : Colors.grey[100]),
                 border: Border.all(
                   color: isSelected
                       ? (_answered && isCorrect
                           ? Colors.green
                           : _answered && !isCorrect
                               ? Colors.red
-                              : AppColors.primary)
+                              : Theme.of(context).colorScheme.primary)
                       : (_answered && isCorrect
                           ? Colors.green
-                          : Colors.grey[300]!),
+                          : Theme.of(context).brightness == Brightness.dark
+                              ? Colors.grey[600]!
+                              : Colors.grey[300]!),
                   width: isSelected ? 2 : 1,
                 ),
                 borderRadius: BorderRadius.circular(AppConstants.radiusSmall),
@@ -247,10 +260,13 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       border: Border.all(
-                        color: isSelected ? AppColors.primary : Colors.grey,
+                        color: isSelected
+                            ? Theme.of(context).colorScheme.primary
+                            : Colors.grey,
                       ),
-                      color:
-                          isSelected ? AppColors.primary : Colors.transparent,
+                      color: isSelected
+                          ? Theme.of(context).colorScheme.primary
+                          : Colors.transparent,
                     ),
                     child: isSelected
                         ? const Icon(Icons.check, color: Colors.white, size: 16)
@@ -279,8 +295,8 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
     );
   }
 
-  // 🎁 ডাইনামিক কুইজ কমপ্লিশন পপ-আপ অ্যালার্ট
   void _showQuizCompletion(int totalQuestions, int earnedXP) {
+    final accuracy = (_score / totalQuestions * 100).toStringAsFixed(0);
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -295,7 +311,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Accuracy: ${(_score / totalQuestions * 100).toStringAsFixed(0)}%',
+              'Accuracy: $accuracy%',
               style: const TextStyle(fontSize: 16, color: Colors.black54),
             ),
             const SizedBox(height: 12),

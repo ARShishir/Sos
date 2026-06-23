@@ -24,7 +24,7 @@ class _VocabularyDetailScreenState extends State<VocabularyDetailScreen> {
   final SupabaseClient _supabase = Supabase.instance.client;
   VocabularyModel? _vocabulary;
   bool _isLoading = true;
-  bool _isFavoriteLoading = false; // ফেভারিট টগল করার সময় রিকোয়েস্ট লকার
+  bool _isFavoriteLoading = false;
   String? _errorMessage;
   bool _isFavorite = false;
 
@@ -32,10 +32,9 @@ class _VocabularyDetailScreenState extends State<VocabularyDetailScreen> {
   void initState() {
     super.initState();
     _fetchVocabularyDetails();
-    _checkIfFavorite(); // শুরুতে ডাটাবেজ থেকে ফেভারিট স্ট্যাটাস চেক
+    _checkIfFavorite();
   }
 
-  // 1️⃣ ডাটাবেজ থেকে ভোকাবুলারি ডিটেইলস ফেচ করা
   Future<void> _fetchVocabularyDetails() async {
     try {
       setState(() {
@@ -56,93 +55,75 @@ class _VocabularyDetailScreenState extends State<VocabularyDetailScreen> {
         });
       } else {
         setState(() {
-          _errorMessage = "ভোকাবুলারি ডাটা পাওয়া যায়নি।";
+          _errorMessage = "Vocabulary data not found.";
           _isLoading = false;
         });
       }
     } catch (e) {
       setState(() {
-        _errorMessage = "ডেটা লোড করতে সমস্যা হয়েছে: $e";
+        _errorMessage = "Error loading data: $e";
         _isLoading = false;
       });
     }
   }
 
-  // 2️⃣ ইউজার আগে থেকেই এটি ফেভারিট করে রেখেছে কি না তা সুপাবেস থেকে চেক করা
   Future<void> _checkIfFavorite() async {
     final userId = _supabase.auth.currentUser?.id;
     if (userId == null) return;
 
     try {
       final response = await _supabase
-          .from('user_favorites') // তোমার ডাটাবেজের ফেভারিট টেবিল নেম
+          .from('user_favorites')
           .select()
           .eq('user_id', userId)
           .eq('vocabulary_id', widget.vocabularyId)
           .maybeSingle();
 
       if (response != null && mounted) {
-        setState(() {
-          _isFavorite = true;
-        });
+        setState(() => _isFavorite = true);
       }
     } catch (e) {
-      print('Error checking favorite status: $e');
+      print('Error checking favorite: $e');
     }
   }
 
-  // 3️⃣ রিয়েল-টাইম ফেভারিট টগল লজিক (Insert / Delete)
   Future<void> _toggleFavorite() async {
     final userId = _supabase.auth.currentUser?.id;
     if (userId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('দয়া করে প্রথমে লগইন করুন।')),
+        const SnackBar(content: Text('Please login first.')),
       );
       return;
     }
 
-    if (_isFavoriteLoading) return; // মাল্টিপল ক্লিক প্রিভেনশন
+    if (_isFavoriteLoading) return;
 
     setState(() => _isFavoriteLoading = true);
 
     try {
       if (_isFavorite) {
-        // অলরেডি ফেভারিট থাকলে ডাটাবেজ থেকে রিমুভ (Delete) করা হবে
         await _supabase
             .from('user_favorites')
             .delete()
             .eq('user_id', userId)
             .eq('vocabulary_id', widget.vocabularyId);
-
-        if (mounted) {
-          setState(() {
-            _isFavorite = false;
-          });
-        }
+        if (mounted) setState(() => _isFavorite = false);
       } else {
-        // ফেভারিট না থাকলে ডাটাবেজে নতুন রো যুক্ত (Insert) করা হবে
         await _supabase.from('user_favorites').insert({
           'user_id': userId,
           'vocabulary_id': widget.vocabularyId,
         });
-
-        if (mounted) {
-          setState(() {
-            _isFavorite = true;
-          });
-        }
+        if (mounted) setState(() => _isFavorite = true);
       }
     } catch (e) {
       print('Error toggling favorite: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('ফেভারিট আপডেট করা যায়নি: $e')),
+          SnackBar(content: Text('Failed to update favorite: $e')),
         );
       }
     } finally {
-      if (mounted) {
-        setState(() => _isFavoriteLoading = false);
-      }
+      if (mounted) setState(() => _isFavoriteLoading = false);
     }
   }
 
@@ -150,7 +131,7 @@ class _VocabularyDetailScreenState extends State<VocabularyDetailScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text(AppStrings.vocabulary),
+        title: const Text('Vocabulary Detail'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () =>
@@ -164,8 +145,13 @@ class _VocabularyDetailScreenState extends State<VocabularyDetailScreen> {
                       width: 18,
                       height: 18,
                       child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white))
-                  : Icon(_isFavorite ? Icons.favorite : Icons.favorite_border),
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Icon(
+                      _isFavorite ? Icons.favorite : Icons.favorite_border,
+                    ),
               color: _isFavorite ? Colors.red : null,
               onPressed: _toggleFavorite,
             ),
@@ -193,13 +179,15 @@ class _VocabularyDetailScreenState extends State<VocabularyDetailScreen> {
             children: [
               const Icon(Icons.error_outline, size: 48, color: Colors.red),
               const SizedBox(height: 16),
-              Text(_errorMessage!,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 16)),
+              Text(
+                _errorMessage!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 16),
+              ),
               const SizedBox(height: 16),
               ElevatedButton(
                 onPressed: _fetchVocabularyDetails,
-                child: const Text("আবার চেষ্টা করুন"),
+                child: const Text("Retry"),
               ),
             ],
           ),
@@ -288,18 +276,19 @@ class _VocabularyDetailScreenState extends State<VocabularyDetailScreen> {
           const SizedBox(height: 24),
 
           // Meaning Section
-          Text(
-            AppStrings.meaning,
-            style: Theme.of(context)
-                .textTheme
-                .titleMedium
-                ?.copyWith(fontWeight: FontWeight.bold),
+          const Text(
+            'Meaning',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
           ),
           const SizedBox(height: 8),
           Card(
             elevation: 2,
             shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppConstants.radiusMedium)),
+              borderRadius: BorderRadius.circular(AppConstants.radiusMedium),
+            ),
             child: Padding(
               padding: const EdgeInsets.all(AppConstants.spacing16),
               child: Column(
@@ -311,7 +300,7 @@ class _VocabularyDetailScreenState extends State<VocabularyDetailScreen> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    '(বাংলায়) ${vocab.bangla}',
+                    '(Bangla) ${vocab.bangla}',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: Colors.blue[800],
                           fontWeight: FontWeight.bold,
@@ -326,12 +315,12 @@ class _VocabularyDetailScreenState extends State<VocabularyDetailScreen> {
 
           // Synonyms Section
           if (vocab.synonyms.isNotEmpty) ...[
-            Text(
-              AppStrings.synonyms,
-              style: Theme.of(context)
-                  .textTheme
-                  .titleMedium
-                  ?.copyWith(fontWeight: FontWeight.bold),
+            const Text(
+              'Synonyms',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
             ),
             const SizedBox(height: 8),
             Wrap(
@@ -350,12 +339,12 @@ class _VocabularyDetailScreenState extends State<VocabularyDetailScreen> {
 
           // Examples Section
           if (vocab.examples.isNotEmpty) ...[
-            Text(
-              AppStrings.examples,
-              style: Theme.of(context)
-                  .textTheme
-                  .titleMedium
-                  ?.copyWith(fontWeight: FontWeight.bold),
+            const Text(
+              'Examples',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
             ),
             const SizedBox(height: 8),
             Column(
@@ -392,28 +381,36 @@ class _VocabularyDetailScreenState extends State<VocabularyDetailScreen> {
             const SizedBox(height: 24),
           ],
 
-          // Action Buttons Panel
+          // Action Buttons
           Row(
             children: [
               Expanded(
-                child: RoundedButton(
-                  label: _isFavorite
-                      ? AppStrings.removeFromFavorites
-                      : AppStrings.addToFavorites,
-                  backgroundColor:
-                      _isFavorite ? Colors.red[100] : Colors.grey[300],
-                  textColor: _isFavorite ? Colors.red[900] : Colors.black87,
-                  onPressed:
-                      _toggleFavorite, // বাটন প্যানেলেও লাইভ মেকানিজম সিঙ্ক করা হলো
+                child: ElevatedButton.icon(
+                  onPressed: _toggleFavorite,
+                  icon: Icon(
+                      _isFavorite ? Icons.favorite : Icons.favorite_border),
+                  label: Text(_isFavorite
+                      ? 'Remove from Favorites'
+                      : 'Add to Favorites'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor:
+                        _isFavorite ? Colors.red[100] : Colors.grey[300],
+                    foregroundColor:
+                        _isFavorite ? Colors.red[900] : Colors.black87,
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: RoundedButton(
-                  label: AppStrings.practiceBtnText,
+                child: ElevatedButton(
                   onPressed: () {
-                    context.push('/practice/${widget.vocabularyId}');
+                    // Navigate to practice for this vocabulary (optional)
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                          content: Text('Practice feature coming soon!')),
+                    );
                   },
+                  child: const Text('Practice'),
                 ),
               ),
             ],
