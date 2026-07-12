@@ -69,8 +69,13 @@ class _VocabularyListScreenState extends ConsumerState<VocabularyListScreen> {
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
-                children: ['All', 'Beginner', 'Intermediate', 'Advanced']
-                    .map((filter) {
+                children: [
+                  'All',
+                  'Beginner',
+                  'Intermediate',
+                  'Advanced',
+                  'Favorites'
+                ].map((filter) {
                   return Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: GestureDetector(

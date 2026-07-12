@@ -46,12 +46,9 @@ final userProfileProvider = FutureProvider<UserModel?>((ref) async {
         }
 
         if (sessionUser == null) {
-          print('userProfileProvider: No authenticated user session found.');
           return null;
         }
 
-        print(
-            'userProfileProvider: Fetching profile data for UID: ${sessionUser.id}');
         return await SupabaseService().getUserProfile(sessionUser.id);
       },
       loading: () async {
@@ -62,13 +59,10 @@ final userProfileProvider = FutureProvider<UserModel?>((ref) async {
         return null;
       },
       error: (err, stack) {
-        print(
-            'userProfileProvider Error: Failed to track auth stream state -> $err');
         return null;
       },
     );
   } catch (e) {
-    print('Exception handled in userProfileProvider parsing layer: $e');
     return null;
   }
 });
@@ -94,16 +88,14 @@ class AuthController extends StateNotifier<AsyncValue<void>> {
     required String name,
   }) async {
     state = const AsyncValue.loading();
-    // In AuthController.signUp
     try {
       await _supabaseService.signUp(
           email: email, password: password, name: name);
       state = const AsyncValue.data(null);
       _invalidateProfilePipelines();
     } catch (e, st) {
-      print('❌ AuthController signUp error: $e');
       state = AsyncValue.error(e, st);
-      rethrow; // important
+      rethrow;
     }
   }
 
@@ -163,6 +155,7 @@ class AuthController extends StateNotifier<AsyncValue<void>> {
     ref.invalidate(authStateProvider);
     ref.invalidate(currentUserProvider);
     ref.invalidate(userProfileProvider);
+    ref.invalidate(favoritesVocabularyProvider);
   }
 }
 
@@ -171,10 +164,48 @@ class AuthController extends StateNotifier<AsyncValue<void>> {
 // ==========================================
 
 final vocabularyProvider =
-    FutureProvider.family<List<VocabularyModel>, String?>((ref, level) async {
+    FutureProvider.family<List<VocabularyModel>, String?>((ref, filter) async {
   final supabase = SupabaseService();
-  return await supabase.getAllVocabulary(level: level);
+
+  // Filter by level
+  if (filter != 'Favorites') {
+    return await supabase.getAllVocabulary(level: filter);
+  }
+
+  // Handle Favorites filter - watches auth state and fetches favorites
+  ref.watch(authStateProvider);
+  final favoritesVocabAsync = ref.watch(favoritesVocabularyProvider);
+  return favoritesVocabAsync.value ?? [];
 });
+
+// Favorites vocabulary provider - fetches favorites vocabulary based on current user
+final favoritesVocabularyProvider =
+    FutureProvider<List<VocabularyModel>>((ref) async {
+  final supabase = SupabaseService();
+  final sessionUser = supabase.client.auth.currentUser;
+  if (sessionUser == null) return [];
+
+  final userId = sessionUser.id;
+  final favorites = await supabase.getUserFavorites(userId);
+  if (favorites.isEmpty) return [];
+
+  final vocabularyIds = favorites.map((f) => f.vocabularyId).toList();
+  List<VocabularyModel> vocabList = [];
+  for (final id in vocabularyIds) {
+    final response = await supabase.client
+        .from('vocabulary')
+        .select()
+        .eq('id', id)
+        .maybeSingle();
+    if (response != null) {
+      vocabList.add(VocabularyModel.fromJson(response));
+    }
+  }
+  return vocabList;
+});
+
+// Provider to manually trigger favorites refresh
+final favoritesRefreshProvider = Provider<void>((ref) => {});
 
 final searchVocabularyProvider =
     FutureProvider.family<List<VocabularyModel>, String>((ref, query) async {
