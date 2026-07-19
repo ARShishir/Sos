@@ -13,7 +13,7 @@ import 'package:englishfun/models/quiz_result_model.dart';
 
 class SupabaseService {
   static final SupabaseService _instance = SupabaseService._internal();
-  late SupabaseClient client;
+  SupabaseClient? _client;
 
   static const String supabaseUrl = "https://unnigtdgawmivdhqnnlw.supabase.co";
   static const String supabaseAnonKey =
@@ -25,9 +25,25 @@ class SupabaseService {
     return _instance;
   }
 
+  // Getter that ensures client is always initialized
+  SupabaseClient get client {
+    if (_client == null) {
+      throw Exception(
+        'SupabaseService not initialized. Call SupabaseService().initialize() first.',
+      );
+    }
+    return _client!;
+  }
+
   Future<void> initialize() async {
-    await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
-    client = Supabase.instance.client;
+    try {
+      await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
+      _client = Supabase.instance.client;
+      print('✅ Supabase initialized successfully');
+    } catch (e) {
+      print('❌ Supabase initialization error: $e');
+      rethrow;
+    }
   }
 
   // ========== AUTHENTICATION ==========
@@ -79,6 +95,7 @@ class SupabaseService {
       rethrow;
     }
   }
+
   Future<AuthResponse> signIn({
     required String email,
     required String password,
@@ -192,8 +209,9 @@ class SupabaseService {
       };
       if (name != null) updates['name'] = name;
       if (avatar != null) updates['avatar'] = avatar;
-      if (totalWordsLearned != null)
+      if (totalWordsLearned != null) {
         updates['total_words_learned'] = totalWordsLearned;
+      }
       if (dailyStreak != null) updates['daily_streak'] = dailyStreak;
       if (accuracy != null) updates['accuracy'] = accuracy;
       if (totalXP != null) updates['total_xp'] = totalXP;
